@@ -1,7 +1,13 @@
 package com.example.musicplayer.ui.nowplaying
 
+import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +23,8 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +53,11 @@ import com.example.musicplayer.ui.theme.AccentCyan
 import com.example.musicplayer.ui.theme.AccentGold
 import com.example.musicplayer.ui.theme.AccentPink
 import com.example.musicplayer.ui.theme.BackgroundDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun NowPlayingScreen(
@@ -71,6 +84,8 @@ fun NowPlayingScreen(
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
 
+    var techDetails by remember { mutableStateOf<AudioTechDetails?>(null) }
+
     var prominentColorTarget by remember { mutableStateOf(Color(0xFF008B9E)) }
     val animatedProminentColor by animateColorAsState(
         targetValue = prominentColorTarget,
@@ -87,6 +102,13 @@ fun NowPlayingScreen(
                 path = currentSong.path
             )
             prominentColorTarget = if (color != Color(0xFF1E1E24)) color else Color(0xFF008B9E)
+
+            withContext(Dispatchers.IO) {
+                val details = extractAudioTechDetails(context, currentSong)
+                techDetails = details
+            }
+        } else {
+            techDetails = null
         }
     }
 
@@ -411,6 +433,18 @@ fun NowPlayingScreen(
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 )
 
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Bottom-most Separate Audio Technical Details Section
+                techDetails?.let { details ->
+                    AudioTechDetailsSection(
+                        details = details,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }
@@ -501,7 +535,7 @@ private fun TrackInformationCard(
         modifier = modifier.fillMaxWidth(),
         color = Color(0xFF22242B),
         shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
     ) {
         Column(
             modifier = Modifier
@@ -622,4 +656,299 @@ private fun TrackInfoRow(
             )
         }
     }
+}
+
+private data class AudioTechDetails(
+    val fileType: String,
+    val bitrate: String,
+    val sampleRate: String,
+    val channels: String
+)
+
+@Composable
+private fun AudioTechDetailsSection(
+    details: AudioTechDetails,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color(0xFF22242B),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = AccentGold,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Audio Technical Details",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.8.dp)
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AudioTechInfoCell(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.MusicNote,
+                        label = "FILE TYPE",
+                        value = details.fileType,
+                        accentColor = AccentCyan
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    AudioTechInfoCell(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.Speed,
+                        label = "BITRATE",
+                        value = details.bitrate,
+                        accentColor = AccentGold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AudioTechInfoCell(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.GraphicEq,
+                        label = "SAMPLE RATE",
+                        value = details.sampleRate,
+                        accentColor = Color(0xFFC084FC)
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    AudioTechInfoCell(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.Speaker,
+                        label = "AUDIO CHANNELS",
+                        value = details.channels,
+                        accentColor = AccentPink
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioTechInfoCell(
+    modifier: Modifier = Modifier,
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accentColor: Color
+) {
+    Surface(
+        modifier = modifier,
+        color = Color(0xFF1E2026),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.04f))
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                color = accentColor.copy(alpha = 0.12f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column {
+                Text(
+                    text = label,
+                    fontSize = 10.sp,
+                    color = Color(0xFF8E929E),
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    fontSize = 13.sp,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun extractAudioTechDetails(context: Context, song: Song): AudioTechDetails {
+    var mimeType = song.mimeType
+    var retrieverBitrateBps = 0
+    var sampleRateHz = 0
+    var channelCount = 0
+    val ext = song.path.substringAfterLast('.', "").uppercase()
+
+    val retriever = MediaMetadataRetriever()
+    try {
+        if (song.path.isNotBlank() && File(song.path).exists()) {
+            retriever.setDataSource(song.path)
+        } else if (song.contentUriString.isNotBlank()) {
+            retriever.setDataSource(context, song.contentUri)
+        }
+        val brStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+        val srStr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+        } else {
+            retriever.extractMetadata(38)
+        }
+        val mimeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+
+        brStr?.toIntOrNull()?.let { if (it > 0) retrieverBitrateBps = it }
+        srStr?.toIntOrNull()?.let { if (it > 0) sampleRateHz = it }
+        if (!mimeStr.isNullOrBlank()) mimeType = mimeStr
+    } catch (_: Exception) {
+    } finally {
+        try { retriever.release() } catch (_: Exception) {}
+    }
+
+    val extractor = MediaExtractor()
+    try {
+        if (song.path.isNotBlank() && File(song.path).exists()) {
+            extractor.setDataSource(song.path)
+        } else if (song.contentUriString.isNotBlank()) {
+            extractor.setDataSource(context, song.contentUri, null)
+        }
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val trackMime = format.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+            if (trackMime.startsWith("audio/")) {
+                if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                }
+                if (sampleRateHz <= 0 && format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    sampleRateHz = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                }
+                if (retrieverBitrateBps <= 0 && format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                    retrieverBitrateBps = format.getInteger(MediaFormat.KEY_BIT_RATE)
+                }
+                break
+            }
+        }
+    } catch (_: Exception) {
+    } finally {
+        try { extractor.release() } catch (_: Exception) {}
+    }
+
+    if (channelCount <= 0) channelCount = 2
+    if (sampleRateHz <= 0) sampleRateHz = 44100
+
+    val fileTypeStr = when {
+        ext == "FLAC" || mimeType.contains("flac", ignoreCase = true) -> "FLAC"
+        ext == "MP3" || mimeType.contains("mpeg", ignoreCase = true) -> "MP3"
+        ext == "AAC" || ext == "M4A" || mimeType.contains("aac", ignoreCase = true) -> "AAC"
+        ext == "WAV" || mimeType.contains("wav", ignoreCase = true) -> "WAV"
+        ext == "OGG" || mimeType.contains("ogg", ignoreCase = true) -> "OGG"
+        ext == "OPUS" || mimeType.contains("opus", ignoreCase = true) -> "OPUS"
+        ext.isNotBlank() -> ext
+        else -> "AUDIO"
+    }
+
+    // Calculate bitrate from file size and duration to fix VBR Xing header (32kbps) bug
+    var calculatedKbps = 0
+    val fileObj = if (song.path.isNotBlank()) File(song.path) else null
+    val fileSize = if (fileObj != null && fileObj.exists()) fileObj.length() else song.size
+
+    if (fileSize > 0 && song.duration > 0) {
+        val durationSec = song.duration / 1000.0
+        val sizeBits = fileSize * 8.0
+        val bps = sizeBits / durationSec
+        calculatedKbps = (bps / 1000.0).toInt()
+    }
+
+    val retrieverKbps = if (retrieverBitrateBps > 1000) {
+        (retrieverBitrateBps / 1000.0).toInt()
+    } else {
+        retrieverBitrateBps
+    }
+
+    val finalKbps: Int = when {
+        calculatedKbps in 32..4000 -> {
+            if (retrieverKbps in 1..48 && calculatedKbps >= 96) {
+                // Correct 32kbps VBR header artifact
+                snapToStandardBitrate(calculatedKbps)
+            } else if (retrieverKbps in 64..4000) {
+                snapToStandardBitrate(retrieverKbps)
+            } else {
+                snapToStandardBitrate(calculatedKbps)
+            }
+        }
+        retrieverKbps > 0 -> snapToStandardBitrate(retrieverKbps)
+        else -> 320
+    }
+
+    val bitrateStr = when {
+        fileTypeStr == "FLAC" || fileTypeStr == "WAV" -> {
+            if (finalKbps > 0) "$finalKbps kbps (Lossless)" else "Lossless"
+        }
+        else -> "$finalKbps kbps"
+    }
+
+    val sampleRateStr = String.format(Locale.US, "%.1f kHz", sampleRateHz / 1000.0)
+
+    val channelsStr = when (channelCount) {
+        1 -> "Mono (1 ch)"
+        2 -> "Stereo (2 ch)"
+        6 -> "5.1 Surround (6 ch)"
+        8 -> "7.1 Surround (8 ch)"
+        else -> "$channelCount Channels"
+    }
+
+    return AudioTechDetails(
+        fileType = fileTypeStr,
+        bitrate = bitrateStr,
+        sampleRate = sampleRateStr,
+        channels = channelsStr
+    )
+}
+
+private fun snapToStandardBitrate(kbps: Int): Int {
+    val standardBitrates = intArrayOf(320, 256, 224, 192, 160, 128, 112, 96, 64)
+    for (std in standardBitrates) {
+        if (abs(kbps - std) <= 12) {
+            return std
+        }
+    }
+    return kbps
 }
